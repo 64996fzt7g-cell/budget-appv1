@@ -52,6 +52,7 @@ input,select{border:1px solid var(--line);background:var(--bg);color:var(--ink);
 input.bud{width:100%;margin-top:5px;padding:5px 8px;font-size:13px}
 .note{color:var(--mut);font-size:13px;margin:8px 0 0}
 .hl{background:var(--bg);border-radius:8px;padding:10px;margin-top:10px}
+.hidm{position:relative;cursor:pointer;padding-right:30px}.hidx{position:absolute;top:8px;right:10px;color:var(--mut);font-size:.85em}
 #fab{position:fixed;right:16px;bottom:calc(86px + env(safe-area-inset-bottom));z-index:45;width:56px;height:56px;border-radius:50%;border:0;background:var(--brand);color:#fff;font-family:inherit;font-size:36px;font-weight:300;line-height:1;box-shadow:0 6px 18px rgba(30,30,80,.35);cursor:pointer;display:flex;align-items:center;justify-content:center;padding:0 0 3px}
 #fab[hidden]{display:none}#fab:active{transform:scale(.94)}
 #fabsheet{position:fixed;inset:0;z-index:70;display:flex;align-items:flex-end;justify-content:center}
@@ -914,10 +915,15 @@ function goalTrack(m){if(S.nogoal||!S.goals.length||!isNowM(m))return"";
  if(planned>0||dep>0)main=rest>0.5?`<div class="gtl"><span>📌 <b>Il reste ${eur(rest)} à verser ce mois-ci</b><br><small class="note">nécessaire ${eur(planned)}${dep>0?` · déjà versé ${eur(dep)}`:""}<br>${ln.map(x=>`${esc(x)} ${eur(rl[x])}`).join(" · ")}${Lv.surTot>1?`<br>${surTxt(Lv)} : compté pour cet objectif seulement.`:""}</small></span><button type="button" class="gp" data-act="gpayall" data-m="${m}">Verser ${eur(rest)}</button></div>`
   :`<div>✅ Vous êtes à jour : ${eur(dep)} versés pour ${eur(planned)} nécessaires.${Lv.surTot>1?` Vous avez versé ${surTxt(Lv)} que prévu : cette avance compte pour cet objectif seulement.${advTxt(m,Lv)}`:""}</div>`;
  if(warn)main+=`<div${main?' style="margin-top:8px"':""}>🟠 ${warn}</div>`;
- if(main)it.push(main);
- [...new Set(S.ret.filter(t=>t.m===m).map(t=>t.c))].forEach(x=>{const r=retImpact(m,x);if(r.length)it.push(`<div>↩️ Retrait de <b>${eur(retN(m,x))}</b> sur ${esc(x)} : ${r.join(" ; ")}.</div>`)});
- if(!it.length)return"";
- return`<div class="card sav gtrack" style="margin:0 0 12px"><h2>🎯 Objectifs ce mois-ci</h2>${it.map(x=>`<div class="hl" style="margin-top:8px">${x}</div>`).join("")}${warn?`<button type="button" class="cp" data-act="go" data-v="obj" style="margin:10px 0 0">Voir le plan d'épargne ›</button>`:""}</div>`}
+ if(main)it.push({k:planned>0||dep>0?(rest>0.5?"due":"ok"):"warn",h:main,w:!!warn});
+ [...new Set(S.ret.filter(t=>t.m===m).map(t=>t.c))].forEach(x=>{const r=retImpact(m,x);if(r.length)it.push({k:"ret:"+x,h:`<div>↩️ Retrait de <b>${eur(retN(m,x))}</b> sur ${esc(x)} : ${r.join(" ; ")}.</div>`})});
+ const sh=it.filter(x=>!hidOn(x.k));if(!sh.length)return"";
+ return`<div class="card sav gtrack" style="margin:0 0 12px"><h2>🎯 Objectifs ce mois-ci</h2>${sh.map(x=>`<div class="hl hidm" data-act="hidmsg" data-k="${esc(x.k)}" title="Toucher pour masquer" style="margin-top:8px">${x.h}<span class="hidx" aria-hidden="true">✕</span></div>`).join("")}${sh.some(x=>x.w)?`<button type="button" class="cp" data-act="go" data-v="obj" style="margin:10px 0 0">Voir le plan d'épargne ›</button>`:""}<p class="note" style="margin:6px 0 0;font-size:.8em">Touchez un message pour le masquer jusqu'à la fin du mois.</p></div>`}
+// messages masqués de la carte « Objectifs ce mois-ci » : sur cet appareil, pour le mois en cours seulement (ils reviennent le mois suivant)
+const hidP=()=>{const b=bNow();return b.y+"-"+b.m+"|"};
+const hidL=()=>(getMeta().hidMsg||[]).filter(k=>String(k).startsWith(hidP()));
+const hidOn=k=>hidL().includes(hidP()+k);
+function hidMsg(k){const f=hidP()+k;setMeta({hidMsg:hidL().filter(x=>x!==f).concat(f)});draw();infoToast("Message masqué","Pour le revoir : Réglages › Mon budget › Général › Réafficher.")}
 function infoToast(t,b,c){let box=document.getElementById("alertbox");if(!box){box=document.createElement("div");box.id="alertbox";box.setAttribute("role","status");box.setAttribute("aria-live","polite");document.body.appendChild(box)}
  box.innerHTML=`<button type="button" class="alertc" style="border-left-color:${c||"var(--sav)"}" aria-label="Fermer"><b>${t}</b><span>${b}</span><small>touche pour fermer</small></button>`;
  box.className="on";clearTimeout(alertTimer);const close=()=>{box.className="";clearTimeout(alertTimer)};box.firstChild.onclick=close;alertTimer=setTimeout(close,10000)}
@@ -1194,7 +1200,7 @@ function settings(){
  <label class="chk" style="padding:8px 0 0"><input type="checkbox" data-set="alert"${S.noalert?"":" checked"}> Alertes quand le budget du mois est consommé (85, 90 et 98 %)</label>
  <label class="chk" style="padding:8px 0 0"><input type="checkbox" data-set="pace"${S.nopace?"":" checked"}> Afficher la vue « Ce mois-ci » en haut du mois en cours (jours restants, disponible par jour, rythme)</label>
  <label class="chk" style="padding:8px 0 0"><input type="checkbox" data-set="fab"${S.nofab?"":" checked"}> Afficher le bouton + (ajout rapide d'une dépense)</label>
- ${fOn("obj")?`<label class="chk" style="padding:8px 0 0"><input type="checkbox" data-set="goal"${S.nogoal?"":" checked"}> Afficher le suivi des objectifs en haut du mois en cours (versements prévus, retards, effet des retraits)</label>`:""}</div>
+ ${fOn("obj")?`<label class="chk" style="padding:8px 0 0"><input type="checkbox" data-set="goal"${S.nogoal?"":" checked"}> Afficher le suivi des objectifs en haut du mois en cours (versements prévus, retards, effet des retraits)</label>${(()=>{const n=hidL().length;return`<div class="row" style="margin-top:6px"><span><small class="note">${n?`${n} message${n>1?"s":""} d'objectifs masqué${n>1?"s":""} ce mois-ci`:"Aucun message d'objectifs masqué ce mois-ci"}</small></span>${n?`<button type="button" class="x" style="width:auto;padding:0 12px" data-act="hidshow">Réafficher</button>`:""}</div>`})()}`:""}</div>
  ${fOn("pay")?paySet():""}
  <div class="card"><h2>Lignes du budget</h2><p class="note" style="margin-top:0">Ouvrez une catégorie pour renommer ses lignes, changer leur ordre (▲▼), en ajouter ou en supprimer (✕ supprime aussi leurs montants).</p>${["inc","fix","env","pot","sav"].filter(g=>g!=="pot"||fOn("pot")).map(acc).join("")}</div>
  ${fOn("rem")?remSet():""}
@@ -1301,6 +1307,8 @@ document.addEventListener("click",e=>{const b=e.target.closest("[data-act]");if(
  else if(a==="invok"){const o=(S.inv||{})[d.n];if(o){o.u=new Date().getFullYear();save();draw()}}
  else if(a==="delwho"){const L=(S.who||{})[d.e]||[],p=L.find(x=>x.id===d.id);if(p&&confirm("Retirer « "+p.n+" » de la liste ? Ses dépenses restent dans l'enveloppe, sans personne."))wDel(d.e,d.id)}
  else if(a==="newsok"){setMeta({seenVer:APP_VER});draw()}
+ else if(a==="hidmsg"){hidMsg(d.k)}
+ else if(a==="hidshow"){setMeta({hidMsg:[]});draw()}
  else if(a==="newsall")newsSheet();
  else if(a==="newsclose"){const o=document.getElementById("nvsheet");if(o)o.remove();if((getMeta().seenVer||0)<APP_VER){setMeta({seenVer:APP_VER});draw()}}
  else if(a==="go")go(/^\d+$/.test(d.v)?+d.v:d.v);
@@ -1800,12 +1808,14 @@ function importTxCsv(H,body){const c=n=>H.indexOf(n),ci={y:c("annee"),d:c("date"
  save();nav();draw();alert("Import terminé : "+n+" dépense(s) ajoutée(s)"+(items.length-n?", "+(items.length-n)+" déjà présente(s)":"")+(bad?", "+bad+" ignorée(s)":"")+".")}
 const CSV_MODEL="Année;Mois;Groupe;Ligne;Type;Montant\r\n2025;Août;Revenus;Salaire;Réel;1800,50\r\n2025;Août;Factures;Loyer;Prévu;700\r\n2025;Août;Factures;Loyer;Payé;700\r\n2025;Août;Dépenses;Courses;Budget;300\r\n2025;Août;Enveloppes;Cadeaux;Versé;40\r\n2025;Août;Épargne;Projet;Versé;100\r\n2025;Départ;Épargne;Projet;Solde de départ;1500\r\n";
 // ───────── Tutoriel et nouveautés ─────────
-const APP_VER=52;
+const APP_VER=53;
 const TUTO=[
 {i:"📅",t:"Votre mois",b:"Tout se passe dans l'onglet Mois : ce qui rentre, ce qui sort, ce qu'il reste.",l:["Touchez une carte (Revenus, Factures, Dépenses, Épargne) pour la remplir.","Changez de mois avec la barre du haut."]},
 {i:"➕",t:"Noter une dépense",b:"Le bouton + en bas à droite : un montant, une catégorie, c'est noté.",l:["Les factures avec un jour de prélèvement se comptent toutes seules à cette date.","Touchez ⓘ pour en savoir plus sur une carte."]},
 {i:"🧩",t:"À votre rythme",b:"Activez d'autres fonctions quand vous en avez besoin.",l:["Réglages › Fonctions : objectifs, enveloppes, import de relevé PDF, placements…","Vos données restent sur votre téléphone : pensez à les enregistrer (Réglages › Application)."]}];
 const CHANGES=[
+{v:53,t:"Masquer un message d'objectif",l:["Dans « Objectifs ce mois-ci », touchez un message pour le masquer : il ne revient pas avant le mois suivant.","Pour le revoir : Réglages › Mon budget › Général › Réafficher."]},
+{v:52,t:"Objectifs : votre montant d'abord",l:["Le plan d'épargne utilise le montant que vous proposez (capacité d'épargne) dès qu'il couvre le minimum : si vous versez plus, vos objectifs se remplissent plus vite.","Quand vous avancez plus vite que prévu, l'appli propose d'augmenter un objectif, d'en créer un autre ou de finir plus tôt."]},
 {v:51,t:"Annuel en graphiques",l:["L'onglet Annuel montre maintenant des graphiques : où va votre argent et dépenses par poste (camemberts), revenus et dépenses mois par mois, évolution de l'épargne.","Touchez une part ou une barre pour voir le montant. Tous les chiffres restent dans « Voir tous les chiffres »."]},
 {v:50,t:"Rappel de sauvegarde le 1er et le 15",l:["Le 1er et le 15 de chaque mois, l'appli propose d'enregistrer une copie de vos données dans Fichiers.","Le rappel reste en haut du mois tant que la copie n'est pas faite."]},
 {v:49,t:"Objectifs : chaque objectif a son prévu",l:["Ce que vous versez en plus sur un objectif le fait avancer, lui seul : il ne réduit plus ce qu'il faut verser sur les autres ce mois-ci.","Exemple : 25 € sur Vacances alors que rien n'était prévu → Coups durs garde son montant à verser, et Vacances aura 25 € de moins à recevoir plus tard."]},
